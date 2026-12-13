@@ -1,0 +1,2169 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ПВО: Защита Рубежа</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-color: #07090e;
+      --panel-bg: rgba(15, 19, 28, 0.88);
+      --border-color: rgba(140, 160, 185, 0.32);
+      --border-active: rgba(210, 225, 245, 0.85);
+      --accent-cyan: #5ce1e6;
+      --accent-amber: #e6b84c;
+      --text-main: #d8e2ee;
+      --text-dim: #7f8fa4;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #030407;
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Контейнер в стиле ЭЛТ-монитора */
+    #monitor-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      background: var(--bg-color);
+      overflow: hidden;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.95), inset 0 0 45px rgba(0, 0, 0, 0.85);
+    }
+
+    @media (min-width: 560px) {
+      #monitor-shell {
+        height: 96vh;
+        border-radius: 26px;
+        border: 2px solid rgba(130, 150, 175, 0.25);
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* ЭЛТ-сканлайны и виньетка */
+    .crt-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      background:
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.26) 50%),
+        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+      background-size: 100% 3px, 6px 100%;
+      box-shadow: inset 0 0 65px rgba(0, 0, 0, 0.72);
+    }
+
+    .crt-off {
+      background: none !important;
+      box-shadow: none !important;
+    }
+
+    /* Металлические/стеклянные кнопки как на скриншотах */
+    .tactical-panel {
+      background: linear-gradient(180deg, rgba(24, 29, 40, 0.92) 0%, rgba(13, 16, 24, 0.95) 100%);
+      border: 1px solid rgba(155, 175, 200, 0.35);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+    }
+
+    .tactical-btn {
+      position: relative;
+      background: linear-gradient(180deg, rgba(32, 38, 52, 0.82) 0%, rgba(19, 23, 33, 0.92) 100%);
+      border: 1px solid rgba(145, 165, 190, 0.34);
+      color: var(--text-main);
+      transition: all 0.14s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+
+    .tactical-btn:hover:not(:disabled) {
+      border-color: rgba(215, 230, 250, 0.7);
+      background: linear-gradient(180deg, rgba(46, 54, 72, 0.9) 0%, rgba(26, 32, 45, 0.95) 100%);
+    }
+
+    .tactical-btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    .tactical-btn.active {
+      background: linear-gradient(180deg, rgba(88, 98, 118, 0.65) 0%, rgba(52, 60, 76, 0.78) 100%);
+      border-color: rgba(235, 242, 255, 0.85);
+      color: #ffffff;
+      box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.14), 0 0 10px rgba(180, 200, 230, 0.15);
+    }
+
+    .tactical-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    /* Тонкий скроллбар для настроек */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(10, 13, 20, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(150, 170, 195, 0.45);
+      border-radius: 4px;
+    }
+
+    /* Вспышка экрана при взрывах */
+    #flash-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+      opacity: 0;
+      transition: opacity 0.08s ease-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { text-shadow: 0 0 8px rgba(92, 225, 230, 0.4); }
+      50% { text-shadow: 0 0 16px rgba(92, 225, 230, 0.85); }
+    }
+    .glow-text {
+      animation: pulseGlow 3s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+
+<div id="monitor-shell">
+  <!-- Игровой холст -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Слой вспышек -->
+  <div id="flash-layer"></div>
+
+  <!-- Слой ЭЛТ-фильтра -->
+  <div id="crt-layer" class="crt-overlay"></div>
+
+  <!-- Верхний HUD (во время игры) -->
+  <div id="hud-layer" class="hidden absolute top-0 left-0 right-0 z-20 px-5 pt-6 pb-2 flex items-center justify-between pointer-events-none">
+    <div id="hud-wave" class="text-sm sm:text-base font-semibold tracking-wider text-slate-300/90">
+      ВОЛНА 1
+    </div>
+    <div id="hud-score" class="text-xl sm:text-2xl font-bold tracking-widest text-slate-100">
+      0
+    </div>
+    <button id="btn-pause" aria-label="Пауза" class="pointer-events-auto tactical-btn w-11 h-11 rounded flex items-center justify-center">
+      <div class="flex gap-1.5">
+        <span class="w-1 h-4 bg-slate-200 block"></span>
+        <span class="w-1 h-4 bg-slate-200 block"></span>
+      </div>
+    </button>
+  </div>
+
+  <!-- Баннер начала волны / подсказки терминала -->
+  <div id="wave-banner" class="hidden absolute top-28 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center w-11/12">
+    <div id="wave-banner-title" class="text-lg sm:text-xl font-bold tracking-[0.2em] text-cyan-300 uppercase glow-text">
+      ВОЛНА 1
+    </div>
+    <div id="wave-banner-sub" class="text-xs text-slate-400 mt-1 tracking-wider">
+      ОБНАРУЖЕНЫ БАЛЛИСТИЧЕСКИЕ ЦЕЛИ
+    </div>
+  </div>
+
+  <!-- Интерактивная подсказка обучения -->
+  <div id="tutorial-toast" class="hidden absolute bottom-28 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-11/12 max-w-sm tactical-panel rounded px-3.5 py-2.5 text-center border-cyan-400/50">
+    <div class="text-[11px] uppercase tracking-widest text-cyan-300 font-semibold mb-0.5">ТЕРМИНАЛ ПВО</div>
+    <div id="tutorial-text" class="text-xs text-slate-200 leading-relaxed">
+      Нажмите в любую точку неба с упреждением, чтобы перехватить цель.
+    </div>
+  </div>
+
+  <!-- ГЛАВНОЕ МЕНЮ -->
+  <div id="screen-menu" class="absolute inset-0 z-20 flex flex-col justify-between p-6 bg-gradient-to-b from-[#06080d]/75 via-[#070a11]/65 to-[#06080d]/90">
+    <div class="mt-6 text-center">
+      <div class="inline-block px-3 py-1 rounded border border-cyan-400/30 bg-cyan-950/30 text-[11px] tracking-[0.22em] text-cyan-300 uppercase mb-3">
+        СИСТЕМА ПРОТИВОРАКЕТНОЙ ОБОРОНЫ
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-[0.14em] text-slate-100 uppercase glow-text">
+        ПВО: ЗАЩИТА РУБЕЖА
+      </h1>
+      <p class="text-xs text-slate-400 mt-2 tracking-wide">
+        ПЕРЕХВАТ БАЛЛИСТИЧЕСКИХ И ГИПЕРЗВУКОВЫХ УГРОЗ
+      </p>
+    </div>
+
+    <!-- Карточка звания и прогресса -->
+    <div class="tactical-panel rounded-md p-4 my-auto">
+      <div class="flex items-center justify-between text-xs mb-2">
+        <span id="menu-rank-title" class="font-semibold text-slate-200">Рядовой, уровень 1</span>
+        <span id="menu-xp-text" class="text-slate-400">0 / 100 опыта</span>
+      </div>
+      <div class="w-full h-2 bg-slate-900/90 border border-slate-600/40 rounded-xs overflow-hidden">
+        <div id="menu-xp-bar" class="h-full bg-cyan-400 transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2.5">
+        <span>Рекорд: <strong id="menu-best-score" class="text-slate-200">0</strong></span>
+        <span id="menu-doctrine-badge" class="text-amber-300/90">Доктрина: Базовая</span>
+      </div>
+
+      <!-- Выбор сложности -->
+      <div class="mt-4 pt-3 border-t border-slate-700/50">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">Уровень угрозы</div>
+        <div class="grid grid-cols-2 gap-2" id="menu-diff-grid">
+          <button data-diff="easy" class="tactical-btn py-2 px-3 rounded text-xs font-medium">Лёгкий</button>
+          <button data-diff="medium" class="tactical-btn active py-2 px-3 rounded text-xs font-medium">Средний</button>
+          <button data-diff="hard" class="tactical-btn py-2 px-3 rounded text-xs font-medium">Сложный</button>
+          <button data-diff="extreme" class="tactical-btn py-2 px-3 rounded text-xs font-medium">Экстрим</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Кнопки старта -->
+    <div class="flex flex-col gap-3 mb-3">
+      <button id="btn-start-game" class="tactical-btn active py-3.5 rounded text-sm sm:text-base font-bold tracking-[0.14em] uppercase">
+        Начать дежурство
+      </button>
+      <button id="btn-open-settings-menu" class="tactical-btn py-3 rounded text-sm font-medium tracking-wider">
+        Настройки
+      </button>
+    </div>
+  </div>
+
+  <!-- ОКНО ПАУЗЫ (как на скриншоте 2) -->
+  <div id="screen-pause" class="hidden absolute inset-0 z-20 flex items-center justify-center p-6 bg-black/55 backdrop-blur-[2px]">
+    <div class="tactical-panel w-full max-w-sm rounded-sm p-6 flex flex-col gap-3.5">
+      <h2 class="text-center text-lg sm:text-xl font-bold tracking-[0.18em] text-slate-100 mb-2">
+        ПАУЗА
+      </h2>
+      <button id="btn-resume" class="tactical-btn py-3.5 rounded-sm text-sm sm:text-base font-medium">
+        Продолжить
+      </button>
+      <button id="btn-open-settings-pause" class="tactical-btn py-3.5 rounded-sm text-sm sm:text-base font-medium">
+        Настройки
+      </button>
+      <button id="btn-quit-to-menu" class="tactical-btn py-3.5 rounded-sm text-sm sm:text-base font-medium">
+        Выйти
+      </button>
+    </div>
+  </div>
+
+  <!-- ЭКРАН НАСТРОЕК (4 вкладки как на скриншотах 3-6) -->
+  <div id="screen-settings" class="hidden absolute inset-0 z-30 flex flex-col bg-[#07090f]/95 p-4 sm:p-5">
+    <!-- Заголовок и кнопка Назад -->
+    <div class="flex items-center gap-3.5 mb-4">
+      <button id="btn-settings-back" class="tactical-btn w-11 h-11 rounded-sm flex items-center justify-center text-lg font-bold">
+        &lt;
+      </button>
+      <h2 class="text-lg sm:text-xl font-bold tracking-[0.14em] text-slate-100 uppercase">
+        НАСТРОЙКИ
+      </h2>
+    </div>
+
+    <!-- 4 вкладки -->
+    <div class="grid grid-cols-4 gap-1.5 mb-4">
+      <button data-tab="sound" class="settings-tab tactical-btn active py-2 px-1 rounded-sm text-[11px] sm:text-xs leading-tight text-center">
+        Звук и отклик
+      </button>
+      <button data-tab="screen" class="settings-tab tactical-btn py-2 px-1 rounded-sm text-[11px] sm:text-xs leading-tight text-center">
+        Экран
+      </button>
+      <button data-tab="assist" class="settings-tab tactical-btn py-2 px-1 rounded-sm text-[11px] sm:text-xs leading-tight text-center">
+        Помощь
+      </button>
+      <button data-tab="privacy" class="settings-tab tactical-btn py-2 px-1 rounded-sm text-[11px] sm:text-xs leading-tight text-center">
+        Приватность
+      </button>
+    </div>
+
+    <!-- Прокручиваемое содержимое вкладок -->
+    <div class="flex-1 overflow-y-auto custom-scroll pr-1 space-y-4 pb-6">
+
+      <!-- ВКЛАДКА 1: ЗВУК И ОТКЛИК -->
+      <div id="tab-sound" class="settings-pane space-y-4">
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Звуковые эффекты</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="sfx" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="sfx" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Музыка</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="music" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="music" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Вибрация</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="vibration" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="vibration" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Вибрировать при каждом запуске</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="vibrateLaunch" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="vibrateLaunch" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Тряска экрана</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-setting="shake" data-val="off" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="shake" data-val="low" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Слабо</button>
+            <button data-setting="shake" data-val="full" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Полностью</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Вспышки</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="flashes" data-val="low" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Слабо</button>
+            <button data-setting="flashes" data-val="full" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Полностью</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 2: ЭКРАН -->
+      <div id="tab-screen" class="settings-pane hidden space-y-4">
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Высокий контраст</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="highContrast" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="highContrast" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">CRT-фильтр</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="crtFilter" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="crtFilter" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Эффекты терминала (свечение)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="terminalGlow" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="terminalGlow" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Всплывающие очки</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="floatingScores" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="floatingScores" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Подсказки обучения</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="tutorial" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="tutorial" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Цветовые темы и CRT-стили</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-setting="theme" data-val="cyan" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Циан / Ночь</button>
+            <button data-setting="theme" data-val="phosphor" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Зелёный</button>
+            <button data-setting="theme" data-val="amber" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Янтарь</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 3: ПОМОЩЬ -->
+      <div id="tab-assist" class="settings-pane hidden space-y-4">
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Сложность (следующая игра)</div>
+          <div class="grid grid-cols-3 gap-2 mb-2">
+            <button data-setting="difficulty" data-val="easy" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Лёгкий</button>
+            <button data-setting="difficulty" data-val="medium" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Средний</button>
+            <button data-setting="difficulty" data-val="hard" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Сложный</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="difficulty" data-val="extreme" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Экстрим</button>
+            <button disabled class="tactical-btn py-2.5 rounded-sm text-xs">Кошмар (закрыто)</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Замедление при прицеливании (удержание)</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-setting="aimSlowmo" data-val="off" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="aimSlowmo" data-val="slow" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Медленно</button>
+            <button data-setting="aimSlowmo" data-val="slower" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Медленнее</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Помощь в прицеливании</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-setting="aimAssist" data-val="off" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="aimAssist" data-val="weak" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Слабая</button>
+            <button data-setting="aimAssist" data-val="strong" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Сильная</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Когда все шахты уничтожены</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="onSilosDestroyed" data-val="watch" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Продолжать смотреть</button>
+            <button data-setting="onSilosDestroyed" data-val="end" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Завершить игру</button>
+          </div>
+        </div>
+
+        <button id="btn-replay-tutorial" class="w-full tactical-btn py-3 rounded-sm text-xs">
+          Показать обучение снова
+        </button>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Игры с замедлением или помощью в прицеливании помечаются в журнале боевого дежурства.
+        </p>
+
+        <button id="btn-reset-all" class="w-full tactical-btn py-3 rounded-sm text-xs text-rose-300 border-rose-500/40">
+          Сбросить все настройки
+        </button>
+      </div>
+
+      <!-- ВКЛАДКА 4: ПРИВАТНОСТЬ -->
+      <div id="tab-privacy" class="settings-pane hidden space-y-4">
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Напоминание о ежедневном испытании</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="dailyReminder" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="dailyReminder" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs text-slate-300 mb-1.5">Локальная статистика дежурств</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-setting="analytics" data-val="false" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Выкл</button>
+            <button data-setting="analytics" data-val="true" class="set-opt tactical-btn py-2.5 rounded-sm text-xs">Вкл</button>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Локальная статистика сохраняет пройденные волны, уничтоженные цели и звание исключительно в памяти вашего браузера. Никакие личные или сетевые идентификаторы никуда не передаются.
+        </p>
+
+        <div class="tactical-panel p-3.5 rounded-sm text-xs text-slate-300 space-y-1.5">
+          <div class="font-semibold text-cyan-300">Сводка терминала ПВО</div>
+          <div>Всего сбито целей: <span id="stat-total-kills" class="text-white font-semibold">0</span></div>
+          <div>Сыграно дежурств: <span id="stat-games-played" class="text-white font-semibold">0</span></div>
+          <div>Максимальная волна: <span id="stat-max-wave" class="text-white font-semibold">1</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ЭКРАН «ИГРА ОКОНЧЕНА» (как на скриншоте 7) -->
+  <div id="screen-gameover" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center p-6 bg-[#06080e]/92 backdrop-blur-xs">
+    <h2 class="text-2xl sm:text-3xl font-bold tracking-[0.14em] text-slate-100 uppercase mb-3">
+      ИГРА ОКОНЧЕНА
+    </h2>
+
+    <div id="go-score" class="text-3xl sm:text-4xl font-bold text-slate-100 mb-3">
+      0
+    </div>
+
+    <div id="go-wave" class="text-base sm:text-lg font-semibold text-slate-200 mb-1">
+      Волна 1
+    </div>
+
+    <div id="go-kills" class="text-xs sm:text-sm text-slate-400 mb-6">
+      0 врагов уничтожено
+    </div>
+
+    <!-- Блок звания и прогресс-бар -->
+    <div class="w-full max-w-sm mb-8">
+      <div class="flex items-center gap-3">
+        <!-- Пиксельный шеврон -->
+        <div class="w-8 h-8 flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 24 24" class="w-7 h-7 text-slate-300" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square">
+            <polyline points="5 15 12 8 19 15"></polyline>
+          </svg>
+        </div>
+
+        <div class="flex-1">
+          <div id="go-rank-label" class="text-center text-xs sm:text-sm font-medium text-slate-200 mb-1.5">
+            Рядовой, уровень 1
+          </div>
+          <div class="w-full h-2.5 bg-slate-900 border border-slate-500/60 overflow-hidden">
+            <div id="go-xp-bar" class="h-full bg-[#64d8df] transition-all duration-700" style="width: 34%"></div>
+          </div>
+          <div id="go-xp-detail" class="text-center text-[11px] text-slate-400 mt-1.5">
+            +0 опыта • 0 / 100 опыта до уровня 2
+          </div>
+        </div>
+      </div>
+
+      <div id="go-unlock-hint" class="text-center text-[11px] text-slate-400 mt-3 leading-relaxed">
+        Следующее открытие: Доктрина «Страховка» на уровне 4
+      </div>
+    </div>
+
+    <!-- Кнопки действий -->
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <button id="btn-play-again" class="tactical-btn py-3.5 rounded-sm text-sm sm:text-base font-medium">
+        Играть снова
+      </button>
+      <button id="btn-go-menu" class="tactical-btn py-3.5 rounded-sm text-sm sm:text-base font-medium">
+        Меню
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==========================================================================
+     1. СОСТОЯНИЕ И НАСТРОЙКИ (LOCALSTORAGE)
+     ========================================================================== */
+  const STORAGE_KEY = 'pvo_horizon_save_v1';
+
+  const DEFAULT_SETTINGS = {
+    sfx: true,
+    music: true,
+    vibration: true,
+    vibrateLaunch: false,
+    shake: 'full',          // 'off' | 'low' | 'full'
+    flashes: 'full',        // 'low' | 'full'
+    highContrast: false,
+    crtFilter: true,
+    terminalGlow: true,
+    floatingScores: true,
+    tutorial: true,
+    theme: 'cyan',          // 'cyan' | 'phosphor' | 'amber'
+    difficulty: 'medium',   // 'easy' | 'medium' | 'hard' | 'extreme'
+    aimSlowmo: 'off',       // 'off' | 'slow' | 'slower'
+    aimAssist: 'off',       // 'off' | 'weak' | 'strong'
+    onSilosDestroyed: 'watch', // 'watch' | 'end'
+    dailyReminder: false,
+    analytics: true
+  };
+
+  const DEFAULT_PROFILE = {
+    xp: 51,
+    level: 3,
+    bestScore: 0,
+    totalKills: 0,
+    gamesPlayed: 0,
+    maxWave: 1
+  };
+
+  let settings = { ...DEFAULT_SETTINGS };
+  let profile = { ...DEFAULT_PROFILE };
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.settings) settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+        if (parsed.profile) profile = { ...DEFAULT_PROFILE, ...parsed.profile };
+      }
+    } catch (e) {
+      console.warn('Не удалось загрузить сохранение:', e);
+    }
+  }
+
+  function persistSave() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ settings, profile }));
+    } catch (e) {
+      console.warn('Ошибка сохранения:', e);
+    }
+  }
+
+  loadSave();
+
+  /* ==========================================================================
+     2. СИНТЕЗАТОР ЗВУКА И ЭМБИЕНТА (WEB AUDIO API)
+     ========================================================================== */
+  class RetroAudio {
+    constructor() {
+      this.ctx = null;
+      this.musicGain = null;
+      this.musicOsc1 = null;
+      this.musicOsc2 = null;
+      this.musicStarted = false;
+    }
+
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+      this.updateMusicState();
+    }
+
+    updateMusicState() {
+      if (!this.ctx) return;
+      if (settings.music && !this.musicStarted) {
+        try {
+          this.musicGain = this.ctx.createGain();
+          this.musicGain.gain.value = 0.035;
+          this.musicGain.connect(this.ctx.destination);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 180;
+          filter.connect(this.musicGain);
+
+          this.musicOsc1 = this.ctx.createOscillator();
+          this.musicOsc1.type = 'sawtooth';
+          this.musicOsc1.frequency.value = 55; // A1
+          this.musicOsc1.connect(filter);
+          this.musicOsc1.start();
+
+          this.musicOsc2 = this.ctx.createOscillator();
+          this.musicOsc2.type = 'triangle';
+          this.musicOsc2.frequency.value = 82.41; // E2
+          this.musicOsc2.connect(filter);
+          this.musicOsc2.start();
+
+          this.musicStarted = true;
+        } catch (e) {}
+      } else if (this.musicGain) {
+        this.musicGain.gain.setTargetAtTime(settings.music ? 0.035 : 0.0001, this.ctx.currentTime, 0.2);
+      }
+    }
+
+    playLaunch() {
+      if (!settings.sfx || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    }
+
+    playExplosion(big = false) {
+      if (!settings.sfx || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const duration = big ? 0.65 : 0.42;
+
+      // Генерация белого шума для взрыва
+      const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+      }
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(big ? 420 : 650, now);
+      filter.frequency.exponentialRampToValueAtTime(65, now + duration);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(big ? 0.28 : 0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(now);
+    }
+
+    playBeep(freq = 880, dur = 0.08) {
+      if (!settings.sfx || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.01);
+    }
+
+    playWaveClear() {
+      if (!settings.sfx || !this.ctx) return;
+      const notes = [440, 554.37, 659.25, 880];
+      notes.forEach((n, idx) => {
+        setTimeout(() => this.playBeep(n, 0.14), idx * 95);
+      });
+    }
+  }
+
+  const audio = new RetroAudio();
+
+  function triggerVibrate(ms) {
+    if (settings.vibration && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (e) {}
+    }
+  }
+
+  /* ==========================================================================
+     3. ПАЛИТРЫ И ЦВЕТОВЫЕ ТЕМЫ
+     ========================================================================== */
+  const THEMES = {
+    cyan: {
+      skyTop: '#06080e',
+      skyBottom: '#0b101b',
+      hudAmmo: '#5ce1e6',
+      hudAmmoEmpty: 'rgba(92, 225, 230, 0.22)',
+      hudAmmoDead: 'rgba(230, 150, 55, 0.45)',
+      interceptor: '#65e8ed',
+      reticle: '#5ce1e6',
+      enemyTrail: 'rgba(225, 72, 65, 0.55)',
+      enemyHead: '#e84c42',
+      blastInner: '#fff4a3',
+      blastMid: '#e8c448',
+      blastOuter: 'rgba(215, 165, 42, 0.72)',
+      ground: '#2b303a',
+      groundLine: '#4a5363',
+      city: '#4c6ea8',
+      cityWindow: '#8cb4f5',
+      turretDome: '#aeb8c4',
+      warning: '#e69d35'
+    },
+    phosphor: {
+      skyTop: '#030a05',
+      skyBottom: '#07140b',
+      hudAmmo: '#4af676',
+      hudAmmoEmpty: 'rgba(74, 246, 118, 0.22)',
+      hudAmmoDead: 'rgba(230, 170, 50, 0.45)',
+      interceptor: '#66ff8c',
+      reticle: '#4af676',
+      enemyTrail: 'rgba(240, 175, 55, 0.55)',
+      enemyHead: '#ffbe42',
+      blastInner: '#e6ffea',
+      blastMid: '#68e884',
+      blastOuter: 'rgba(48, 195, 85, 0.72)',
+      ground: '#16291c',
+      groundLine: '#2d5239',
+      city: '#2f6e44',
+      cityWindow: '#7ef5a2',
+      turretDome: '#9cd6ab',
+      warning: '#ffbe42'
+    },
+    amber: {
+      skyTop: '#0d0803',
+      skyBottom: '#170f06',
+      hudAmmo: '#ffb84d',
+      hudAmmoEmpty: 'rgba(255, 184, 77, 0.22)',
+      hudAmmoDead: 'rgba(235, 80, 60, 0.45)',
+      interceptor: '#ffd080',
+      reticle: '#ffb84d',
+      enemyTrail: 'rgba(245, 95, 65, 0.58)',
+      enemyHead: '#ff5c42',
+      blastInner: '#fff2cc',
+      blastMid: '#ffae38',
+      blastOuter: 'rgba(225, 130, 30, 0.72)',
+      ground: '#2e2214',
+      groundLine: '#574026',
+      city: '#78552c',
+      cityWindow: '#ffd18c',
+      turretDome: '#d4b996',
+      warning: '#ff6b4a'
+    }
+  };
+
+  function getPalette() {
+    const base = THEMES[settings.theme] || THEMES.cyan;
+    if (!settings.highContrast) return base;
+    return {
+      ...base,
+      skyTop: '#000000',
+      skyBottom: '#030508',
+      enemyTrail: 'rgba(255, 80, 80, 0.85)',
+      enemyHead: '#ff3b3b',
+      ground: '#1a202c',
+      groundLine: '#8fa4c4'
+    };
+  }
+
+  /* ==========================================================================
+     4. ИГРОВОЙ ДВИЖОК И СУЩНОСТИ
+     ========================================================================== */
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const shell = document.getElementById('monitor-shell');
+  const flashLayer = document.getElementById('flash-layer');
+
+  let width = 360;
+  let height = 720;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resizeCanvas() {
+    const rect = shell.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    generateStars();
+    if (gameState.turrets.length) layoutGroundEntities();
+  }
+
+  // Звёздное небо
+  let stars = [];
+  function generateStars() {
+    stars = [];
+    const count = Math.floor((width * height) / 7500);
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * width,
+        y: 95 + Math.random() * (height - 180),
+        size: Math.random() < 0.75 ? 1 : 1.5,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.8 + Math.random() * 1.8
+      });
+    }
+  }
+
+  // Вычисление высоты изогнутого горизонта в точке X (как на скриншотах!)
+  function getHorizonY(x) {
+    const baseLine = height - 42;
+    const norm = (x - width * 0.5) / (width * 0.5); // -1 .. +1
+    const curveDrop = (norm * norm) * 14; // плавный изгиб к краям
+    return baseLine + curveDrop;
+  }
+
+  const MAX_AMMO = 6;
+
+  const gameState = {
+    mode: 'menu', // 'menu' | 'playing' | 'paused' | 'wave_summary' | 'gameover'
+    wave: 1,
+    score: 0,
+    kills: 0,
+    turrets: [],
+    cities: [],
+    enemies: [],
+    interceptors: [],
+    explosions: [],
+    floatingTexts: [],
+    particles: [],
+    waveEnemiesTotal: 0,
+    waveEnemiesSpawned: 0,
+    spawnTimer: 0,
+    waveClearTimer: 0,
+    shakeTime: 0,
+    shakeIntensity: 0,
+    isPointerDown: false,
+    pointerX: 0,
+    pointerY: 0,
+    tutorialStep: 0,
+    tutorialTimer: 0,
+    previousScreenBeforeSettings: 'menu'
+  };
+
+  function initEntities() {
+    // 3 ПВО-шахты: Левая (22%), Центральная (50%), Правая (78%)
+    const turretRatios = [0.22, 0.50, 0.78];
+    gameState.turrets = turretRatios.map((ratio, idx) => ({
+      id: idx,
+      ratio,
+      x: width * ratio,
+      y: getHorizonY(width * ratio),
+      ammo: MAX_AMMO,
+      alive: true,
+      cooldown: 0,
+      maxCooldown: profile.level >= 7 ? 0.55 : 0.75 // Бонус уровня 7
+    }));
+
+    // 4 Городских квартала между шахтами
+    const cityRatios = [0.085, 0.36, 0.64, 0.915];
+    gameState.cities = cityRatios.map((ratio, idx) => ({
+      id: idx,
+      ratio,
+      x: width * ratio,
+      y: getHorizonY(width * ratio),
+      alive: true,
+      variant: idx % 2
+    }));
+  }
+
+  function layoutGroundEntities() {
+    gameState.turrets.forEach(t => {
+      t.x = width * t.ratio;
+      t.y = getHorizonY(t.x);
+    });
+    gameState.cities.forEach(c => {
+      c.x = width * c.ratio;
+      c.y = getHorizonY(c.x);
+    });
+  }
+
+  function getDifficultyParams() {
+    const map = {
+      easy:    { speedMult: 0.76, countMult: 0.8, spawnRate: 1.85, splitChance: 0.12 },
+      medium:  { speedMult: 1.00, countMult: 1.0, spawnRate: 1.45, splitChance: 0.24 },
+      hard:    { speedMult: 1.26, countMult: 1.25, spawnRate: 1.15, splitChance: 0.35 },
+      extreme: { speedMult: 1.52, countMult: 1.5, spawnRate: 0.90, splitChance: 0.45 }
+    };
+    return map[settings.difficulty] || map.medium;
+  }
+
+  function startNewGame() {
+    audio.init();
+    gameState.wave = 1;
+    gameState.score = 0;
+    gameState.kills = 0;
+    gameState.enemies = [];
+    gameState.interceptors = [];
+    gameState.explosions = [];
+    gameState.floatingTexts = [];
+    gameState.particles = [];
+    gameState.shakeTime = 0;
+
+    initEntities();
+    // Доктрина «Страховка» (открывается на 4 уровне): +1 запасная ракета в центральной шахте
+    if (profile.level >= 4) {
+      gameState.turrets[1].ammo = MAX_AMMO;
+    }
+
+    startWave(1);
+    setScreen('playing');
+
+    if (settings.tutorial) {
+      gameState.tutorialStep = 1;
+      gameState.tutorialTimer = 6.5;
+      showTutorial('Нажмите в любую точку неба с упреждением, чтобы запустить ракету-перехватчик.');
+    } else {
+      hideTutorial();
+    }
+  }
+
+  function startWave(waveNum) {
+    gameState.wave = waveNum;
+    const diff = getDifficultyParams();
+    gameState.waveEnemiesTotal = Math.round((6 + waveNum * 3) * diff.countMult);
+    gameState.waveEnemiesSpawned = 0;
+    gameState.spawnTimer = 0.6;
+    gameState.waveClearTimer = 0;
+
+    // Восстановление шахт и пополнение боекомплекта между волнами
+    gameState.turrets.forEach(t => {
+      t.alive = true;
+      t.ammo = MAX_AMMO;
+      t.cooldown = 0;
+    });
+
+    // Каждые 3 волны восстанавливаем один разрушенный город
+    if (waveNum > 1 && waveNum % 3 === 1) {
+      const deadCity = gameState.cities.find(c => !c.alive);
+      if (deadCity) deadCity.alive = true;
+    }
+
+    updateHUD();
+    showWaveBanner(`ВОЛНА ${waveNum}`, waveNum === 1 ? 'ПЕРЕХВАТИТЕ ВСЕ БОЕГОЛОВКИ' : 'ИНТЕНСИВНОСТЬ АТАКИ ВОЗРАСТАЕТ');
+    audio.playBeep(660, 0.12);
+  }
+
+  function showWaveBanner(title, sub) {
+    const banner = document.getElementById('wave-banner');
+    document.getElementById('wave-banner-title').textContent = title;
+    document.getElementById('wave-banner-sub').textContent = sub;
+    banner.classList.remove('hidden');
+    clearTimeout(banner._timer);
+    banner._timer = setTimeout(() => {
+      banner.classList.add('hidden');
+    }, 2400);
+  }
+
+  function showTutorial(text) {
+    const toast = document.getElementById('tutorial-toast');
+    document.getElementById('tutorial-text').textContent = text;
+    toast.classList.remove('hidden');
+  }
+
+  function hideTutorial() {
+    document.getElementById('tutorial-toast').classList.add('hidden');
+  }
+
+  /* ==========================================================================
+     5. ЗАПУСК ПЕРЕХВАТЧИКОВ И ВРАЖЕСКИХ РАКЕТ
+     ========================================================================== */
+  function fireInterceptor(targetX, targetY) {
+    if (gameState.mode !== 'playing') return;
+    audio.init();
+
+    // Ограничиваем высоту прицеливания (нельзя стрелять прямо в землю)
+    const minTargetY = 85;
+    const maxTargetY = height - 75;
+    let tx = Math.max(18, Math.min(width - 18, targetX));
+    let ty = Math.max(minTargetY, Math.min(maxTargetY, targetY));
+
+    // Помощь в прицеливании (магнитное упреждение)
+    if (settings.aimAssist !== 'off') {
+      const assistRadius = settings.aimAssist === 'strong' ? 68 : 38;
+      let closestEnemy = null;
+      let minDist = assistRadius;
+      for (const e of gameState.enemies) {
+        // Прогнозируем позицию врага через 0.35 сек
+        const predX = e.x + e.vx * 0.35;
+        const predY = e.y + e.vy * 0.35;
+        const d = Math.hypot(predX - tx, predY - ty);
+        if (d < minDist) {
+          minDist = d;
+          closestEnemy = { x: predX, y: predY };
+        }
+      }
+      if (closestEnemy) {
+        const pull = settings.aimAssist === 'strong' ? 0.72 : 0.42;
+        tx += (closestEnemy.x - tx) * pull;
+        ty += (closestEnemy.y - ty) * pull;
+      }
+    }
+
+    // Ищем ближайшую боеспособную шахту с ракетами и готовой перезарядкой
+    let bestTurret = null;
+    let bestDist = Infinity;
+
+    for (const t of gameState.turrets) {
+      if (t.alive && t.ammo > 0 && t.cooldown <= 0) {
+        const d = Math.hypot(tx - t.x, ty - t.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestTurret = t;
+        }
+      }
+    }
+
+    // Если все готовые заняты кулдауном, разрешаем выстрел с минимальным кулдауном
+    if (!bestTurret) {
+      for (const t of gameState.turrets) {
+        if (t.alive && t.ammo > 0 && t.cooldown < 0.25) {
+          const d = Math.hypot(tx - t.x, ty - t.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestTurret = t;
+          }
+        }
+      }
+    }
+
+    if (!bestTurret) {
+      // Нет ракет или все на перезарядке — короткий глухой сигнал
+      audio.playBeep(210, 0.05);
+      return;
+    }
+
+    bestTurret.ammo -= 1;
+    bestTurret.cooldown = bestTurret.maxCooldown;
+
+    const startX = bestTurret.x;
+    const startY = bestTurret.y - 14;
+    const dx = tx - startX;
+    const dy = ty - startY;
+    const dist = Math.hypot(dx, dy) || 1;
+    const speed = Math.max(460, height * 0.72); // Быстрый перехватчик
+
+    gameState.interceptors.push({
+      startX,
+      startY,
+      x: startX,
+      y: startY,
+      targetX: tx,
+      targetY: ty,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      totalDist: dist,
+      traveled: 0
+    });
+
+    audio.playLaunch();
+    if (settings.vibrateLaunch) triggerVibrate(18);
+
+    if (gameState.tutorialStep === 1) {
+      gameState.tutorialStep = 2;
+      gameState.tutorialTimer = 6.0;
+      showTutorial('Взрывная сфера уничтожает все боеголовки в радиусе поражения. Следите за боезапасом шахт сверху!');
+    }
+  }
+
+  function spawnEnemy(customStartX = null, customStartY = null, isSplitChild = false) {
+    const diff = getDifficultyParams();
+    const startX = customStartX !== null ? customStartX : 28 + Math.random() * (width - 56);
+    const startY = customStartY !== null ? customStartY : 68;
+
+    // Выбираем цель среди живых городов и шахт
+    const targets = [
+      ...gameState.turrets.filter(t => t.alive).map(t => ({ x: t.x, y: t.y, type: 'turret', ref: t })),
+      ...gameState.cities.filter(c => c.alive).map(c => ({ x: c.x, y: c.y, type: 'city', ref: c }))
+    ];
+
+    let target;
+    if (targets.length > 0) {
+      target = targets[Math.floor(Math.random() * targets.length)];
+    } else {
+      target = { x: width * (0.2 + Math.random() * 0.6), y: height - 42, type: 'ground', ref: null };
+    }
+
+    const dx = target.x - startX;
+    const dy = target.y - startY;
+    const dist = Math.hypot(dx, dy) || 1;
+
+    // Тип угрозы: обычная баллистическая, разделяющаяся (MIRV) или скоростная гиперзвуковая
+    let kind = 'standard';
+    if (!isSplitChild && gameState.wave >= 2 && Math.random() < diff.splitChance) {
+      kind = 'mirv';
+    } else if (!isSplitChild && gameState.wave >= 3 && Math.random() < 0.2) {
+      kind = 'fast';
+    }
+
+    const baseSpeed = (52 + gameState.wave * 6.5) * diff.speedMult * (height / 720);
+    const speed = kind === 'fast' ? baseSpeed * 1.48 : (isSplitChild ? baseSpeed * 1.08 : baseSpeed);
+
+    gameState.enemies.push({
+      startX,
+      startY,
+      x: startX,
+      y: startY,
+      targetX: target.x,
+      targetY: target.y,
+      targetRef: target.ref,
+      targetType: target.type,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      kind,
+      hasSplit: false,
+      splitY: height * (0.28 + Math.random() * 0.16),
+      trail: [{ x: startX, y: startY }]
+    });
+  }
+
+  function createExplosion(x, y, isEnemyImpact = false, comboCount = 0) {
+    const maxRadius = isEnemyImpact
+      ? Math.min(width, height) * 0.11
+      : Math.min(width, height) * (profile.level >= 10 ? 0.145 : 0.125);
+
+    gameState.explosions.push({
+      x,
+      y,
+      radius: 4,
+      maxRadius,
+      timer: 0,
+      duration: isEnemyImpact ? 0.65 : 0.95,
+      isEnemyImpact,
+      combo: comboCount
+    });
+
+    // Искры разлёта
+    const sparkCount = isEnemyImpact ? 14 : 10;
+    for (let i = 0; i < sparkCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 25 + Math.random() * 75;
+      gameState.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.4 + Math.random() * 0.4,
+        maxLife: 0.8
+      });
+    }
+
+    audio.playExplosion(isEnemyImpact);
+
+    if (isEnemyImpact) {
+      triggerShake(0.32, 7);
+      triggerFlash('rgba(235, 85, 65, 0.25)');
+      triggerVibrate([40, 30, 50]);
+    } else {
+      triggerShake(0.14, 2.5);
+      triggerFlash('rgba(255, 225, 130, 0.12)');
+    }
+  }
+
+  function addFloatingScore(x, y, points) {
+    if (!settings.floatingScores) return;
+    gameState.floatingTexts.push({
+      x,
+      y,
+      text: `+${points}`,
+      life: 1.0,
+      maxLife: 1.0
+    });
+  }
+
+  function triggerShake(duration, intensity) {
+    if (settings.shake === 'off') return;
+    const mult = settings.shake === 'low' ? 0.45 : 1.0;
+    gameState.shakeTime = Math.max(gameState.shakeTime, duration);
+    gameState.shakeIntensity = Math.max(gameState.shakeIntensity, intensity * mult);
+  }
+
+  function triggerFlash(color) {
+    const alphaMult = settings.flashes === 'low' ? 0.35 : 1.0;
+    flashLayer.style.backgroundColor = color;
+    flashLayer.style.opacity = String(alphaMult);
+    clearTimeout(flashLayer._t);
+    flashLayer._t = setTimeout(() => {
+      flashLayer.style.opacity = '0';
+    }, 85);
+  }
+
+  /* ==========================================================================
+     6. ИГРОВОЙ ЦИКЛ (ОБНОВЛЕНИЕ ФИЗИКИ И ЛОГИКИ)
+     ========================================================================== */
+  function update(rawDt) {
+    if (gameState.mode !== 'playing') return;
+
+    // Замедление времени при удержании пальца/мыши для точного прицеливания
+    let timeScale = 1.0;
+    if (gameState.isPointerDown && settings.aimSlowmo !== 'off') {
+      timeScale = settings.aimSlowmo === 'slower' ? 0.28 : 0.52;
+    }
+    const dt = rawDt * timeScale;
+
+    // Тряска экрана
+    if (gameState.shakeTime > 0) {
+      gameState.shakeTime = Math.max(0, gameState.shakeTime - rawDt);
+    }
+
+    // Таймер подсказки обучения
+    if (gameState.tutorialStep > 0) {
+      gameState.tutorialTimer -= rawDt;
+      if (gameState.tutorialTimer <= 0) {
+        gameState.tutorialStep = 0;
+        hideTutorial();
+      }
+    }
+
+    // Кулдаун ПВО-шахт
+    for (const t of gameState.turrets) {
+      if (t.cooldown > 0) {
+        t.cooldown = Math.max(0, t.cooldown - dt);
+      }
+    }
+
+    // Спавн вражеских ракет текущей волны
+    if (gameState.waveEnemiesSpawned < gameState.waveEnemiesTotal) {
+      gameState.spawnTimer -= dt;
+      if (gameState.spawnTimer <= 0) {
+        const diff = getDifficultyParams();
+        spawnEnemy();
+        gameState.waveEnemiesSpawned++;
+        // Иногда запускаем парный залп
+        if (gameState.wave >= 2 && gameState.waveEnemiesSpawned < gameState.waveEnemiesTotal && Math.random() < 0.32) {
+          spawnEnemy();
+          gameState.waveEnemiesSpawned++;
+        }
+        gameState.spawnTimer = diff.spawnRate * (0.75 + Math.random() * 0.55);
+      }
+    }
+
+    // Обновление ракет-перехватчиков
+    for (let i = gameState.interceptors.length - 1; i >= 0; i--) {
+      const m = gameState.interceptors[i];
+      const step = Math.hypot(m.vx * dt, m.vy * dt);
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      m.traveled += step;
+
+      if (m.traveled >= m.totalDist) {
+        createExplosion(m.targetX, m.targetY, false, 0);
+        gameState.interceptors.splice(i, 1);
+      }
+    }
+
+    // Обновление взрывных сфер и проверка попаданий по врагам
+    for (let i = gameState.explosions.length - 1; i >= 0; i--) {
+      const ex = gameState.explosions[i];
+      ex.timer += dt;
+      const progress = ex.timer / ex.duration;
+      if (progress >= 1) {
+        gameState.explosions.splice(i, 1);
+        continue;
+      }
+
+      // Плавное расширение, затем угасание
+      if (progress < 0.35) {
+        ex.radius = ex.maxRadius * (progress / 0.35);
+      } else if (progress < 0.72) {
+        ex.radius = ex.maxRadius;
+      } else {
+        ex.radius = ex.maxRadius * (1 - (progress - 0.72) / 0.28);
+      }
+
+      // Перехват вражеских боеголовок в радиусе взрыва
+      if (!ex.isEnemyImpact) {
+        for (let j = gameState.enemies.length - 1; j >= 0; j--) {
+          const en = gameState.enemies[j];
+          const d = Math.hypot(en.x - ex.x, en.y - ex.y);
+          if (d <= ex.radius + 5) {
+            ex.combo += 1;
+            const basePts = en.kind === 'fast' ? 150 : 100;
+            const gained = basePts + (ex.combo > 1 ? (ex.combo - 1) * 68 : 0);
+            gameState.score += gained;
+            gameState.kills += 1;
+            updateHUD();
+
+            addFloatingScore(en.x, en.y - 8, gained);
+            // Цепной мини-взрыв
+            createExplosion(en.x, en.y, false, ex.combo);
+            gameState.enemies.splice(j, 1);
+          }
+        }
+      }
+    }
+
+    // Обновление вражеских ракет
+    for (let i = gameState.enemies.length - 1; i >= 0; i--) {
+      const en = gameState.enemies[i];
+      en.x += en.vx * dt;
+      en.y += en.vy * dt;
+
+      // Разделение кассетной боеголовки (MIRV) в воздухе
+      if (en.kind === 'mirv' && !en.hasSplit && en.y >= en.splitY) {
+        en.hasSplit = true;
+        audio.playBeep(980, 0.06);
+        spawnEnemy(en.x, en.y, true);
+        if (gameState.wave >= 4) {
+          spawnEnemy(en.x, en.y, true);
+        }
+      }
+
+      // Проверка столкновения с линией горизонта
+      const groundY = getHorizonY(en.x);
+      if (en.y >= groundY - 4) {
+        createExplosion(en.x, groundY - 4, true, 0);
+
+        // Проверяем урон по ближайшей шахте или городу
+        for (const t of gameState.turrets) {
+          if (t.alive && Math.abs(t.x - en.x) < 28) {
+            t.alive = false;
+            t.ammo = 0;
+          }
+        }
+        for (const c of gameState.cities) {
+          if (c.alive && Math.abs(c.x - en.x) < 30) {
+            c.alive = false;
+          }
+        }
+
+        gameState.enemies.splice(i, 1);
+      }
+    }
+
+    // Частицы и всплывающие очки
+    for (let i = gameState.particles.length - 1; i >= 0; i--) {
+      const p = gameState.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) gameState.particles.splice(i, 1);
+    }
+
+    for (let i = gameState.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = gameState.floatingTexts[i];
+      ft.y -= 18 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) gameState.floatingTexts.splice(i, 1);
+    }
+
+    // Проверка условий поражения
+    const anyTurretAlive = gameState.turrets.some(t => t.alive);
+    const anyCityAlive = gameState.cities.some(c => c.alive);
+
+    if (!anyCityAlive || (!anyTurretAlive && settings.onSilosDestroyed === 'end')) {
+      triggerGameOver();
+      return;
+    }
+
+    // Проверка завершения волны
+    if (
+      gameState.waveEnemiesSpawned >= gameState.waveEnemiesTotal &&
+      gameState.enemies.length === 0 &&
+      gameState.explosions.length === 0
+    ) {
+      gameState.waveClearTimer += rawDt;
+      if (gameState.waveClearTimer >= 1.1) {
+        completeWave();
+      }
+    }
+  }
+
+  function completeWave() {
+    // Бонус за уцелевшие города и неизрасходованные ракеты
+    let bonus = 0;
+    gameState.cities.forEach(c => { if (c.alive) bonus += 100; });
+    gameState.turrets.forEach(t => { if (t.alive) bonus += t.ammo * 25; });
+
+    gameState.score += bonus;
+    updateHUD();
+    audio.playWaveClear();
+
+    if (bonus > 0) {
+      addFloatingScore(width * 0.5, height * 0.38, bonus);
+    }
+
+    startWave(gameState.wave + 1);
+  }
+
+  /* ==========================================================================
+     7. ОТРИСОВКА КАДРА (CANVAS 2D)
+     ========================================================================== */
+  function render(timeMs) {
+    const pal = getPalette();
+    const tSec = timeMs * 0.001;
+
+    ctx.save();
+
+    // Применение тряски экрана
+    if (gameState.shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * 2 * gameState.shakeIntensity;
+      const sy = (Math.random() - 0.5) * 2 * gameState.shakeIntensity;
+      ctx.translate(sx, sy);
+    }
+
+    // 1. Ночное небо (градиент)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+    skyGrad.addColorStop(0, pal.skyTop);
+    skyGrad.addColorStop(1, pal.skyBottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(-10, -10, width + 20, height + 20);
+
+    // 2. Мерцающие звёзды
+    for (const st of stars) {
+      const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * st.speed + st.phase));
+      ctx.fillStyle = `rgba(215, 228, 245, ${alpha.toFixed(2)})`;
+      ctx.fillRect(st.x, st.y, st.size, st.size);
+    }
+
+    // 3. Полумесяц в правом верхнем углу неба (как на скриншотах!)
+    drawCrescentMoon(width * 0.81, 148, 8.5);
+
+    // 4. Верхние индикаторы боезапаса 3-х ПВО-шахт (по 6 сегментов)
+    if (gameState.mode !== 'menu') {
+      drawTopAmmoBars(pal);
+    }
+
+    // 5. Траектории и боеголовки врагов
+    drawEnemies(pal, tSec);
+
+    // 6. Траектории перехватчиков и тактические прицелы
+    drawInterceptors(pal);
+
+    // 7. Линия планетарного горизонта, города и ПВО-шахты
+    drawHorizonAndBases(pal, tSec);
+
+    // 8. Взрывные сферы и частицы
+    drawExplosions(pal);
+
+    // 9. Всплывающие очки (+100, +268)
+    drawFloatingTexts(pal);
+
+    ctx.restore();
+  }
+
+  function drawCrescentMoon(cx, cy, r) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0.25 * Math.PI, 1.65 * Math.PI);
+    ctx.arc(cx + r * 0.48, cy - r * 0.22, r * 0.85, 1.55 * Math.PI, 0.35 * Math.PI, true);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(160, 175, 195, 0.34)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawTopAmmoBars(pal) {
+    const barY = 104;
+    const segW = Math.max(7, Math.min(11, width * 0.024));
+    const segH = 7;
+    const gap = 2.5;
+
+    gameState.turrets.forEach(t => {
+      const totalW = MAX_AMMO * segW + (MAX_AMMO - 1) * gap;
+      const startX = t.x - totalW * 0.5;
+
+      for (let s = 0; s < MAX_AMMO; s++) {
+        const sx = startX + s * (segW + gap);
+        if (!t.alive) {
+          // Уничтоженная шахта — тусклая оранжевая рамка как на скриншоте 2
+          ctx.strokeStyle = pal.hudAmmoDead;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 0.5, barY + 0.5, segW - 1, segH - 1);
+        } else if (s < t.ammo) {
+          ctx.fillStyle = pal.hudAmmo;
+          if (settings.terminalGlow) {
+            ctx.shadowColor = pal.hudAmmo;
+            ctx.shadowBlur = 6;
+          }
+          ctx.fillRect(sx, barY, segW, segH);
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.strokeStyle = pal.hudAmmoEmpty;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 0.5, barY + 0.5, segW - 1, segH - 1);
+        }
+      }
+    });
+  }
+
+  function drawEnemies(pal, tSec) {
+    // Подсчитаем, какие цели сейчас под ударом, чтобы рисовать предупреждающие шевроны
+    const threatenedTargets = new Set();
+
+    for (const en of gameState.enemies) {
+      if (en.targetRef && en.targetRef.alive && en.y > height * 0.55) {
+        threatenedTargets.add(en.targetRef);
+      }
+
+      // Пунктирная красная траектория от точки входа до боеголовки
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([2, 4]);
+      ctx.moveTo(en.startX, en.startY);
+      ctx.lineTo(en.x, en.y);
+      ctx.strokeStyle = pal.enemyTrail;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+
+      // Светящийся квадрат боеголовки (как на скриншоте 1)
+      const headSize = en.kind === 'fast' ? 5 : 6.5;
+      ctx.save();
+      if (settings.terminalGlow) {
+        ctx.shadowColor = pal.enemyHead;
+        ctx.shadowBlur = 9;
+      }
+      ctx.fillStyle = pal.enemyHead;
+      ctx.fillRect(en.x - headSize * 0.5, en.y - headSize * 0.5, headSize, headSize);
+
+      // Яркое ядро внутри квадрата
+      ctx.fillStyle = '#ff9e96';
+      ctx.fillRect(en.x - 1.5, en.y - 1.5, 3, 3);
+      ctx.restore();
+    }
+
+    // Предупреждающие янтарные шевроны над атакуемыми объектами (как на скриншоте 1)
+    if (Math.sin(tSec * 12) > -0.2) {
+      ctx.save();
+      ctx.strokeStyle = pal.warning;
+      ctx.lineWidth = 1.6;
+      threatenedTargets.forEach(obj => {
+        const wy = obj.y - 28;
+        ctx.beginPath();
+        ctx.moveTo(obj.x - 5, wy - 4);
+        ctx.lineTo(obj.x, wy);
+        ctx.lineTo(obj.x + 5, wy - 4);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+  }
+
+  function drawInterceptors(pal) {
+    for (const m of gameState.interceptors) {
+      // Пунктирный циановый след перехватчика
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([4, 4]);
+      ctx.moveTo(m.startX, m.startY);
+      ctx.lineTo(m.x, m.y);
+      ctx.strokeStyle = pal.interceptor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Головная точка ракеты
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(m.x - 2, m.y - 2, 4, 4);
+
+      // Тактический круговой прицел в точке подрыва (как на скриншоте 10)
+      drawTacticalCrosshair(m.targetX, m.targetY, pal.reticle);
+    }
+  }
+
+  function drawTacticalCrosshair(cx, cy, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    if (settings.terminalGlow) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+    }
+
+    const r = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 риски прицела
+    ctx.beginPath();
+    ctx.moveTo(cx - r - 4, cy);
+    ctx.lineTo(cx - r + 2, cy);
+    ctx.moveTo(cx + r - 2, cy);
+    ctx.lineTo(cx + r + 4, cy);
+    ctx.moveTo(cx, cy - r - 4);
+    ctx.lineTo(cx, cy - r + 2);
+    ctx.moveTo(cx, cy + r - 2);
+    ctx.lineTo(cx, cy + r + 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHorizonAndBases(pal, tSec) {
+    // Изогнутая поверхность планеты внизу экрана
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    for (let x = 0; x <= width; x += 12) {
+      ctx.lineTo(x, getHorizonY(x));
+    }
+    ctx.lineTo(width, getHorizonY(width));
+    ctx.lineTo(width, height);
+    ctx.closePath();
+
+    ctx.fillStyle = pal.ground;
+    ctx.fill();
+
+    // Тонкая верхняя кромка горизонта
+    ctx.beginPath();
+    for (let x = 0; x <= width; x += 12) {
+      const y = getHorizonY(x);
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = pal.groundLine;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // Отрисовка 4 городов (силуэты многоэтажек с подсвеченными окнами)
+    for (const c of gameState.cities) {
+      drawCityBlock(c, pal);
+    }
+
+    // Отрисовка 3 ПВО-башен с куполами, радарами и нижними индикаторами ракет
+    for (const t of gameState.turrets) {
+      drawTurretBase(t, pal, tSec);
+    }
+  }
+
+  function drawCityBlock(city, pal) {
+    const cx = city.x;
+    const cy = city.y;
+
+    ctx.save();
+    if (!city.alive) {
+      // Руины разрушенного города
+      ctx.fillStyle = 'rgba(70, 78, 92, 0.5)';
+      ctx.fillRect(cx - 16, cy - 3, 8, 3);
+      ctx.fillRect(cx - 5, cy - 5, 10, 5);
+      ctx.fillRect(cx + 8, cy - 2, 9, 2);
+      ctx.restore();
+      return;
+    }
+
+    const buildings = city.variant === 0
+      ? [
+          { dx: -17, w: 7, h: 11 },
+          { dx: -9,  w: 8, h: 16 },
+          { dx: 0,   w: 9, h: 13 },
+          { dx: 10,  w: 7, h: 9 }
+        ]
+      : [
+          { dx: -16, w: 8, h: 9 },
+          { dx: -7,  w: 7, h: 14 },
+          { dx: 1,   w: 8, h: 17 },
+          { dx: 10,  w: 7, h: 11 }
+        ];
+
+    for (const b of buildings) {
+      ctx.fillStyle = pal.city;
+      ctx.fillRect(cx + b.dx, cy - b.h, b.w, b.h);
+
+      // Пиксельные светящиеся окна
+      ctx.fillStyle = pal.cityWindow;
+      for (let wy = cy - b.h + 2; wy < cy - 2; wy += 3.5) {
+        for (let wx = cx + b.dx + 1.5; wx < cx + b.dx + b.w - 2; wx += 3) {
+          ctx.fillRect(wx, wy, 1.5, 1.5);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTurretBase(turret, pal, tSec) {
+    const tx = turret.x;
+    const ty = turret.y;
+
+    ctx.save();
+
+    if (!turret.alive) {
+      // Повреждённая шахта
+      ctx.fillStyle = 'rgba(130, 85, 55, 0.45)';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 10, Math.PI, 0);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Купол пусковой установки
+    ctx.fillStyle = pal.turretDome;
+    ctx.beginPath();
+    ctx.arc(tx, ty - 2, 11, Math.PI, 0);
+    ctx.fill();
+
+    // Основание купола
+    ctx.fillStyle = '#5a6577';
+    ctx.fillRect(tx - 13, ty - 3, 26, 4);
+
+    // Пусковая направляющая / антенна
+    ctx.strokeStyle = '#d8e3f0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - 11);
+    ctx.lineTo(tx + 2, ty - 18);
+    ctx.stroke();
+
+    // Радиальная дуга перезарядки / радара вокруг башни (как на скриншотах 1, 8, 10)
+    const arcRadius = 20;
+    if (turret.cooldown > 0) {
+      const ratio = 1 - turret.cooldown / turret.maxCooldown;
+      ctx.beginPath();
+      ctx.arc(tx, ty - 4, arcRadius, Math.PI, Math.PI + Math.PI * ratio);
+      ctx.strokeStyle = pal.warning;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    } else {
+      // Мягкая радарная дуга готовности
+      const sweep = Math.sin(tSec * 2 + turret.id) * 0.25;
+      ctx.beginPath();
+      ctx.arc(tx, ty - 4, arcRadius, -0.45 * Math.PI + sweep, -0.05 * Math.PI + sweep);
+      ctx.strokeStyle = pal.hudAmmoEmpty;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+
+    // 6 мини-ячеек боезапаса прямо под куполом в грунте (как на скриншотах!)
+    const cellW = 3.2;
+    const cellH = 4.5;
+    const cellGap = 1.5;
+    const totalW = MAX_AMMO * cellW + (MAX_AMMO - 1) * cellGap;
+    const startX = tx - totalW * 0.5;
+    const startY = ty + 5;
+
+    for (let i = 0; i < MAX_AMMO; i++) {
+      const cx = startX + i * (cellW + cellGap);
+      if (i < turret.ammo) {
+        ctx.fillStyle = pal.hudAmmo;
+        ctx.fillRect(cx, startY, cellW, cellH);
+      } else {
+        ctx.fillStyle = 'rgba(90, 110, 130, 0.25)';
+        ctx.fillRect(cx, startY, cellW, cellH);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawExplosions(pal) {
+    for (const ex of gameState.explosions) {
+      const progress = ex.timer / ex.duration;
+      const alpha = progress > 0.7 ? 1 - (progress - 0.7) / 0.3 : 1;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+
+      const grad = ctx.createRadialGradient(
+        ex.x - ex.radius * 0.2,
+        ex.y - ex.radius * 0.2,
+        ex.radius * 0.1,
+        ex.x,
+        ex.y,
+        ex.radius
+      );
+
+      if (ex.isEnemyImpact) {
+        grad.addColorStop(0, '#ffd4c4');
+        grad.addColorStop(0.55, '#e85d44');
+        grad.addColorStop(1, 'rgba(180, 45, 30, 0.65)');
+      } else {
+        // Золотисто-жёлтая плазменная сфера как на скриншоте 8
+        grad.addColorStop(0, pal.blastInner);
+        grad.addColorStop(0.62, pal.blastMid);
+        grad.addColorStop(1, pal.blastOuter);
+      }
+
+      ctx.beginPath();
+      ctx.arc(ex.x, ex.y, Math.max(1, ex.radius), 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Чёткий внешний контур сферы
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = ex.isEnemyImpact ? 'rgba(255, 140, 110, 0.7)' : 'rgba(255, 240, 165, 0.75)';
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Искры частиц
+    for (const p of gameState.particles) {
+      ctx.fillStyle = `rgba(255, 215, 115, ${Math.max(0, p.life / p.maxLife).toFixed(2)})`;
+      ctx.fillRect(p.x, p.y, 2, 2);
+    }
+  }
+
+  function drawFloatingTexts(pal) {
+    ctx.save();
+    ctx.font = 'bold 12px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    for (const ft of gameState.floatingTexts) {
+      const alpha = Math.min(1, ft.life * 1.4);
+      ctx.fillStyle = `rgba(20, 24, 32, ${alpha * 0.85})`;
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = `rgba(245, 248, 255, ${alpha})`;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.restore();
+  }
+
+  /* ==========================================================================
+     8. УПРАВЛЕНИЕ ЭКРАНАМИ, ПРОГРЕССИЕЙ И НАСТРОЙКАМИ
+     ========================================================================== */
+  const screens = {
+    menu: document.getElementById('screen-menu'),
+    playing: document.getElementById('hud-layer'),
+    pause: document.getElementById('screen-pause'),
+    settings: document.getElementById('screen-settings'),
+    gameover: document.getElementById('screen-gameover')
+  };
+
+  function setScreen(target) {
+    gameState.mode = target;
+    screens.menu.classList.add('hidden');
+    screens.playing.classList.add('hidden');
+    screens.pause.classList.add('hidden');
+    screens.settings.classList.add('hidden');
+    screens.gameover.classList.add('hidden');
+
+    if (target === 'menu') {
+      updateProfileUI();
+      screens.menu.classList.remove('hidden');
+    } else if (target === 'playing') {
+      screens.playing.classList.remove('hidden');
+    } else if (target === 'pause') {
+      screens.playing.classList.remove('hidden');
+      screens.pause.classList.remove('hidden');
+    } else if (target === 'settings') {
+      syncSettingsUI();
+      screens.settings.classList.remove('hidden');
+    } else if (target === 'gameover') {
+      screens.gameover.classList.remove('hidden');
+    }
+  }
+
+  function updateHUD() {
+    document.getElementById('hud-wave').textContent = `ВОЛНА ${gameState.wave}`;
+    document.getElementById('hud-score').textContent = String(gameState.score);
+  }
+
+  function getRankName(level) {
+    if (level <= 3) return 'Рядовой';
+    if (level <= 6) return 'Ефрейтор';
+    if (level <= 9) return 'Младший сержант';
+    if (level <= 13) return 'Сержант';
+    if (level <= 17) return 'Лейтенант ПВО';
+    return 'Командир сектора';
+  }
+
+  function getNextUnlockText(level) {
+    if (level < 4) return 'Следующее открытие: Доктрина «Страховка» на уровне 4';
+    if (level < 7) return 'Следующее открытие: Ускоренная перезарядка на уровне 7';
+    if (level < 10) return 'Следующее открытие: Увеличенный радиус БЧ на уровне 10';
+    return 'Все тактические доктрины ПВО разблокированы';
+  }
+
+  function getXpForLevel(lvl) {
+    return lvl * 50;
+  }
+
+  function updateProfileUI() {
+    const reqXp = getXpForLevel(profile.level);
+    const pct = Math.min(100, Math.round((profile.xp / reqXp) * 100));
+    const rankTitle = `${getRankName(profile.level)}, уровень ${profile.level}`;
+
+    document.getElementById('menu-rank-title').textContent = rankTitle;
+    document.getElementById('menu-xp-text').textContent = `${profile.xp} / ${reqXp} опыта`;
+    document.getElementById('menu-xp-bar').style.width = `${pct}%`;
+    document.getElementById('menu-best-score').textContent = String(profile.bestScore);
+
+    let doctrineName = 'Базовая';
+    if (profile.level >= 10) doctrineName = 'Увеличенная БЧ';
+    else if (profile.level >= 7) doctrineName = 'Быстрый залп';
+    else if (profile.level >= 4) doctrineName = '«Страховка»';
+    document.getElementById('menu-doctrine-badge').textContent = `Доктрина: ${doctrineName}`;
+
+    document.getElementById('stat-total-kills').textContent = String(profile.totalKills);
+    document.getElementById('stat-games-played').textContent = String(profile.gamesPlayed);
+    document.getElementById('stat-max-wave').textContent = String(profile.maxWave);
+  }
+
+  function triggerGameOver() {
+    hideTutorial();
+    const earnedXp = Math.round(gameState.score * 0.12 + gameState.kills * 8);
+
+    profile.xp += earnedXp;
+    profile.totalKills += gameState.kills;
+    profile.gamesPlayed += 1;
+    if (gameState.score > profile.bestScore) profile.bestScore = gameState.score;
+    if (gameState.wave > profile.maxWave) profile.maxWave = gameState.wave;
+
+    while (profile.xp >= getXpForLevel(profile.level)) {
+      profile.xp -= getXpForLevel(profile.level);
+      profile.level += 1;
+    }
+
+    persistSave();
+
+    const reqXp = getXpForLevel(profile.level);
+    const pct = Math.min(100, Math.round((profile.xp / reqXp) * 100));
+
+    document.getElementById('go-score').textContent = String(gameState.score);
+    document.getElementById('go-wave').textContent = `Волна ${gameState.wave}`;
+    document.getElementById('go-kills').textContent = `${gameState.kills} врагов уничтожено`;
+    document.getElementById('go-rank-label').textContent = `${getRankName(profile.level)}, уровень ${profile.level}`;
+    document.getElementById('go-xp-bar').style.width = `${pct}%`;
+    document.getElementById('go-xp-detail').textContent = `+${earnedXp} опыта • ${profile.xp} / ${reqXp} опыта до уровня ${profile.level + 1}`;
+    document.getElementById('go-unlock-hint').textContent = getNextUnlockText(profile.level);
+
+    setScreen('gameover');
+  }
+
+  function applyVisualSettings() {
+    const crtLayer = document.getElementById('crt-layer');
+    if (settings.crtFilter) crtLayer.classList.remove('crt-off');
+    else crtLayer.classList.add('crt-off');
+
+    // Синхронизируем кнопки сложности в главном меню
+    document.querySelectorAll('#menu-diff-grid button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.diff === settings.difficulty);
+    });
+  }
+
+  function syncSettingsUI() {
+    document.querySelectorAll('.set-opt').forEach(btn => {
+      const key = btn.dataset.setting;
+      const val = btn.dataset.val;
+      const currentVal = String(settings[key]);
+      btn.classList.toggle('active', currentVal === val);
+    });
+    updateProfileUI();
+  }
+
+  /* ==========================================================================
+     9. ОБРАБОТЧИКИ СОБЫТИЙ (МЫШЬ, КАСАНИЯ, КЛАВИАТУРА, UI)
+     ========================================================================== */
+  function getCanvasCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (gameState.mode !== 'playing') return;
+    gameState.isPointerDown = true;
+    const pos = getCanvasCoords(e.clientX, e.clientY);
+    gameState.pointerX = pos.x;
+    gameState.pointerY = pos.y;
+    fireInterceptor(pos.x, pos.y);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!gameState.isPointerDown) return;
+    const pos = getCanvasCoords(e.clientX, e.clientY);
+    gameState.pointerX = pos.x;
+    gameState.pointerY = pos.y;
+  });
+
+  window.addEventListener('pointerup', () => {
+    gameState.isPointerDown = false;
+  });
+
+  // Клавиатура: Пробел / Esc для паузы
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (gameState.mode === 'playing') setScreen('pause');
+      else if (gameState.mode === 'pause') setScreen('playing');
+    }
+  });
+
+  // Кнопки главного меню
+  document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+  document.getElementById('btn-open-settings-menu').addEventListener('click', () => {
+    gameState.previousScreenBeforeSettings = 'menu';
+    setScreen('settings');
+  });
+
+  document.querySelectorAll('#menu-diff-grid button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      settings.difficulty = btn.dataset.diff;
+      persistSave();
+      applyVisualSettings();
+      audio.playBeep(740, 0.05);
+    });
+  });
+
+  // Кнопки паузы
+  document.getElementById('btn-pause').addEventListener('click', () => {
+    if (gameState.mode === 'playing') setScreen('pause');
+  });
+  document.getElementById('btn-resume').addEventListener('click', () => {
+    setScreen('playing');
+  });
+  document.getElementById('btn-open-settings-pause').addEventListener('click', () => {
+    gameState.previousScreenBeforeSettings = 'pause';
+    setScreen('settings');
+  });
+  document.getElementById('btn-quit-to-menu').addEventListener('click', () => {
+    hideTutorial();
+    setScreen('menu');
+  });
+
+  // Кнопки экрана Game Over
+  document.getElementById('btn-play-again').addEventListener('click', startNewGame);
+  document.getElementById('btn-go-menu').addEventListener('click', () => setScreen('menu'));
+
+  // Навигация в настройках
+  document.getElementById('btn-settings-back').addEventListener('click', () => {
+    setScreen(gameState.previousScreenBeforeSettings || 'menu');
+  });
+
+  document.querySelectorAll('.settings-tab').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
+      document.querySelectorAll('.settings-tab').forEach(b => b.classList.remove('active'));
+      tabBtn.classList.add('active');
+
+      const targetTab = tabBtn.dataset.tab;
+      document.querySelectorAll('.settings-pane').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${targetTab}`).classList.remove('hidden');
+      audio.playBeep(820, 0.04);
+    });
+  });
+
+  document.querySelectorAll('.set-opt').forEach(optBtn => {
+    optBtn.addEventListener('click', () => {
+      const key = optBtn.dataset.setting;
+      let val = optBtn.dataset.val;
+      if (val === 'true') val = true;
+      else if (val === 'false') val = false;
+
+      settings[key] = val;
+      persistSave();
+      applyVisualSettings();
+      syncSettingsUI();
+      audio.updateMusicState();
+      audio.playBeep(780, 0.05);
+    });
+  });
+
+  document.getElementById('btn-replay-tutorial').addEventListener('click', () => {
+    settings.tutorial = true;
+    persistSave();
+    syncSettingsUI();
+    audio.playBeep(880, 0.07);
+  });
+
+  document.getElementById('btn-reset-all').addEventListener('click', () => {
+    settings = { ...DEFAULT_SETTINGS };
+    persistSave();
+    applyVisualSettings();
+    syncSettingsUI();
+    audio.updateMusicState();
+    audio.playBeep(440, 0.1);
+  });
+
+  /* ==========================================================================
+     10. ГЛАВНЫЙ ЦИКЛ АНИМАЦИИ
+     ========================================================================== */
+  let lastTimestamp = 0;
+
+  function gameLoop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const rawDt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+    lastTimestamp = timestamp;
+
+    update(rawDt);
+    render(timestamp);
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+
+  window.onload = function () {
+    resizeCanvas();
+    initEntities();
+    applyVisualSettings();
+    updateProfileUI();
+    setScreen('menu');
+    requestAnimationFrame(gameLoop);
+  };
+})();
+</script>
+</body>
+</html>
+```
